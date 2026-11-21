@@ -28,12 +28,17 @@ fn main() {
         .join(arch)
         .join("WebView2Loader.dll");
 
-    // OUT_DIR is target/<profile>/build/<pkg>-<hash>/out — walk up to target/<profile>/
+    // OUT_DIR is .../<profile>/build/<pkg>[-hash]/[hash/]out
+    // Find the "build" dir in that path; its parent is the profile dir.
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-    let target_profile_dir = out_dir.ancestors().nth(3).unwrap();
+    let profile_dir = out_dir
+        .ancestors()
+        .find(|p| p.file_name().is_some_and(|n| n == "build"))
+        .and_then(|p| p.parent())
+        .expect("couldn't locate profile dir from OUT_DIR");
 
-    fs::copy(&src, target_profile_dir.join("WebView2Loader.dll"))
-        .unwrap_or_else(|e| panic!("failed to copy {src:?}: {e}"));
+    let dest = profile_dir.join("WebView2Loader.dll");
+    fs::copy(&src, &dest).unwrap_or_else(|e| panic!("failed to copy {src:?}: {e}"));
 
     println!("cargo:rerun-if-changed=build.rs");
 }
