@@ -1,6 +1,8 @@
 use std::{env, fs, path::PathBuf};
 
 fn main() {
+    build_support::embed_windows_version_info();
+
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -39,6 +41,4 @@ fn main() {
 
     let dest = profile_dir.join("WebView2Loader.dll");
     fs::copy(&src, &dest).unwrap_or_else(|e| panic!("failed to copy {src:?}: {e}"));
-
-    println!("cargo:rerun-if-changed=build.rs");
 }

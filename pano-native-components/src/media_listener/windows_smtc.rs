@@ -580,8 +580,11 @@ impl SessionTracker {
                 album_artist,
                 track_number,
                 duration: -1, // this will be updated later from timeline properties
-                art_url: String::new(), // not used on windows
-                track_url: String::new(), // not used on windows
+
+                // not used on windows
+                user_rating: -1.0,
+                art_url: String::new(),
+                track_url: String::new(),
             };
             Some(metadata_info)
         } else {

@@ -360,6 +360,7 @@ fn call_java_fn(env: &mut jni::Env, event: &JniCallback) -> Option<bool> {
                 album_artist,
                 track_number,
                 duration,
+                user_rating,
                 art_url,
                 track_url,
             },
@@ -374,8 +375,8 @@ fn call_java_fn(env: &mut jni::Env, event: &JniCallback) -> Option<bool> {
             env.call_static_method(
                 class,
                 jni_str!("onMetadataChanged"),
-                jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJLjava/lang/String;Ljava/lang/String;)V"),
-                &[(&app_id).into(), (&title).into(), (&artist).into(), (&album).into(), (&album_artist).into(), (*track_number).into(), (*duration).into(), (&art_url).into(), (&track_url).into(),],
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJFLjava/lang/String;Ljava/lang/String;)V"),
+                &[(&app_id).into(), (&title).into(), (&artist).into(), (&album).into(), (&album_artist).into(), (*track_number).into(), (*duration).into(), (*user_rating).into(), (&art_url).into(), (&track_url).into(),],
             )
         }
         JniCallback::PlaybackStateChanged(

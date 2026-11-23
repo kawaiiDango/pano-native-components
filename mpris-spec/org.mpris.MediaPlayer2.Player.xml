@@ -309,6 +309,71 @@
       </tp:docstring>
     </method>
 
+    <method name="GetArtworkFd" tp:name-for-bindings="Get_Artwork_Fd">
+      <annotation name="org.mpris.MediaPlayer2.property.optional" value="true"/>
+      <arg direction="out" type="s" name="MimeType">
+        <tp:docstring xmlns="http://www.w3.org/1999/xhtml">
+          <p>
+            The MIME type of the image data (e.g. <literal>image/jpeg</literal>,
+            <literal>image/png</literal>).
+          </p>
+        </tp:docstring>
+      </arg>
+      <arg direction="out" type="h" name="Image">
+        <tp:docstring xmlns="http://www.w3.org/1999/xhtml">
+          <p>
+            A read-only file descriptor containing the image data for the artwork
+            of the currently playing track. The file descriptor must refer to a
+            file containing only the image data, readable from offset 0.
+          </p>
+        </tp:docstring>
+      </arg>
+      <tp:docstring xmlns="http://www.w3.org/1999/xhtml">
+        <p>
+          Returns the artwork for the currently playing track as image data
+          transferred via a read only file descriptor. The file descriptor
+          must only contain the image data and nothing else.
+        </p>
+        <p>
+          If there is no track currently playing, or the current track has no
+          associated artwork, this method should raise a
+          <literal>org.mpris.MediaPlayer2.Error.NoArtwork</literal> error.
+        </p>
+        <p>
+          Server implementations using <literal>memfd_create(2)</literal> should
+          apply the <literal>F_SEAL_WRITE</literal>, <literal>F_SEAL_SHRINK</literal>
+          and <literal>F_SEAL_GROW</literal> seals before returning the file descriptor.
+        </p>
+        <p>
+          Clients should use <literal>pread(2)</literal> to read the image data
+          from the file descriptor starting at offset 0, then close it.
+          Be aware that this could be a shared file descriptor and do not
+          modify the read position with a `read` call on it.
+          Clients wishing to use <literal>mmap(2)</literal> should first verify that the
+          above seals are in place by calling <literal>fcntl(F_GET_SEALS)</literal>,
+          as <literal>mmap(2)</literal> on an unsealed file descriptor is not safe.
+        </p>
+        <tp:rationale>
+          <p>
+            The <literal>mpris:artUrl</literal> metadata field provides artwork
+            as a URI (typically a <literal>file://</literal> URL). However,
+            when the media player runs inside a Flatpak or other sandbox, the
+            file path is private to the sandbox and cannot be accessed by the
+            client. Transferring the image data directly over D-Bus via a
+            file descriptor avoids this problem, as the kernel brokers the file
+            descriptor across sandbox boundaries.
+          </p>
+        </tp:rationale>
+      </tp:docstring>
+      <tp:possible-errors>
+        <tp:error name="org.mpris.MediaPlayer2.Error.NoArtwork">
+          <tp:docstring>
+            Should be returned if no artwork is available
+          </tp:docstring>
+         </tp:error>
+      </tp:possible-errors>
+    </method>
+
     <property name="PlaybackStatus" tp:name-for-bindings="Playback_Status" type="s" tp:type="Playback_Status" access="read">
       <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="true"/>
       <tp:docstring xmlns="http://www.w3.org/1999/xhtml">

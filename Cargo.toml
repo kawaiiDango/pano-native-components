@@ -1,6 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["pano-native-components", "native-webview"]
+members = ["pano-native-components", "native-webview", "build-support"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+authors = ["kawaiiDango"]
 
 [profile.release]
 strip = true

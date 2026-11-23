@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use zbus::zvariant::{Array, OwnedValue};
+use zbus::{Array, OwnedVariant};
 
 /// A structured representation of the [`Player`](crate::player::Player) metadata.
 ///
@@ -12,7 +12,7 @@ use zbus::zvariant::{Array, OwnedValue};
 /// [metadata_guidelines]: https://www.freedesktop.org/wiki/Specifications/mpris-spec/metadata/
 #[derive(Debug, Default, Clone)]
 pub struct Metadata {
-    values: HashMap<String, OwnedValue>,
+    values: HashMap<String, OwnedVariant>,
 }
 
 impl Metadata {
@@ -28,7 +28,7 @@ impl Metadata {
     ///     println!("Composed by: {}", name);
     /// }
     /// ```
-    pub fn get(&self, key: &str) -> Option<&OwnedValue> {
+    pub fn get(&self, key: &str) -> Option<&OwnedVariant> {
         self.values.get(key)
     }
 
@@ -85,11 +85,11 @@ impl Metadata {
             .and_then(|v| Vec::<String>::try_from(v).ok())
     }
 
-    /// Based on `xesam:autoRating`
-    /// > An automatically-generated rating, based on things such as how often it has been played.
+    /// Based on `xesam:userRating`
+    /// > A user-provided rating, based on things such as how often it has been played.
     /// > This should be in the range 0.0 to 1.0.
-    pub fn auto_rating(&self) -> Option<f64> {
-        self.get("xesam:autoRating")
+    pub fn user_rating(&self) -> Option<f64> {
+        self.get("xesam:userRating")
             .and_then(|v| v.downcast_ref::<f64>().ok())
     }
 
@@ -154,12 +154,12 @@ impl Metadata {
     /// mutable hash but don't have ownership of [`Metadata`] or want to consume it.
     ///
     /// If you want to convert to a [`HashMap`], use [`Into::into`](std::convert::Into::into) instead.
-    pub fn as_hashmap(&self) -> HashMap<&str, &OwnedValue> {
+    pub fn as_hashmap(&self) -> HashMap<&str, &OwnedVariant> {
         self.iter().collect()
     }
 
     /// Iterate all metadata keys and values.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &OwnedValue)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &OwnedVariant)> {
         self.values.iter().map(|(k, v)| (k.as_str(), v))
     }
 
@@ -175,8 +175,8 @@ impl Metadata {
 }
 
 impl IntoIterator for Metadata {
-    type Item = (String, OwnedValue);
-    type IntoIter = std::collections::hash_map::IntoIter<String, OwnedValue>;
+    type Item = (String, OwnedVariant);
+    type IntoIter = std::collections::hash_map::IntoIter<String, OwnedVariant>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.values.into_iter()
@@ -185,14 +185,14 @@ impl IntoIterator for Metadata {
 
 // Disable implicit_hasher; suggested code fix does not compile. I think this might be a false
 // positive, but I'm not sure.
-impl From<Metadata> for HashMap<String, OwnedValue> {
+impl From<Metadata> for HashMap<String, OwnedVariant> {
     fn from(metadata: Metadata) -> Self {
         metadata.values
     }
 }
 
-impl From<HashMap<String, OwnedValue>> for Metadata {
-    fn from(values: HashMap<String, OwnedValue>) -> Self {
+impl From<HashMap<String, OwnedVariant>> for Metadata {
+    fn from(values: HashMap<String, OwnedVariant>) -> Self {
         Metadata { values }
     }
 }

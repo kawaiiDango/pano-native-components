@@ -9,7 +9,7 @@ import java.util.Arrays;
 public class PanoNativeComponents {
     private static native void setLogFilePath(String path);
 
-    private static native void startListeningMedia();
+    private static native void startEventLoop();
 
     static native void setEnvironmentVariable(String key, String value);
 
@@ -67,7 +67,6 @@ public class PanoNativeComponents {
     ));
 
     public static void main(String[] args) {
-        applyDarkModeWindows(0);
         setEnvironmentVariable("GDK_BACKEND", "x11");
 
         sendIpcCommand("testCommand", "testArg");
@@ -82,9 +81,9 @@ public class PanoNativeComponents {
                         e.printStackTrace();
                     }
                     
-                    System.out.println("startListeningMedia");
-                    startListeningMedia();
-                    System.out.println("startListeningMedia finished");
+                    System.out.println("startEventLoop");
+                    startEventLoop();
+                    System.out.println("startEventLoop finished");
                 }
             }
         }).start();
@@ -112,7 +111,7 @@ public class PanoNativeComponents {
                     argb[i + 2] = (byte) 0xbe;
                     argb[i + 3] = (byte) 0xbe;
                 }
-                setTray("", argb, false, menuItemIds, menuItemTexts);
+                // setTray("", argb, false, menuItemIds, menuItemTexts);
 
                 // refreshSessions();
 
@@ -136,8 +135,8 @@ public class PanoNativeComponents {
         }
     }
 
-    public static void onMetadataChanged(String appId, String title, String artist, String album, String albumArtist, int trackNumber, long duration, String artUrl, String trackUrl) {
-        System.out.println("onMetadataChanged: " + appId + ", " + title + ", " + artist + ", " + album + ", " + albumArtist + ", " + trackNumber + ", " + duration + ", " + artUrl + ", " + trackUrl);
+    public static void onMetadataChanged(String appId, String title, String artist, String album, String albumArtist, int trackNumber, long duration, float userRating, String artUrl, String trackUrl) {
+        System.out.println("onMetadataChanged: " + appId + ", " + title + ", " + artist + ", " + album + ", " + albumArtist + ", " + trackNumber + ", " + duration + ", " + userRating + ", " + artUrl + ", " + trackUrl);
     }
 
     public static void onPlaybackStateChanged(String appId, String state, long position, boolean canSkip, boolean canChangeChannel) {

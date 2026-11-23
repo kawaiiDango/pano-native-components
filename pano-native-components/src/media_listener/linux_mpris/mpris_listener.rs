@@ -1,4 +1,4 @@
-use std::{collections::HashMap, str::FromStr, sync::OnceLock, time::Duration};
+use std::{collections::HashMap, sync::OnceLock, time::Duration};
 
 use ashpd::desktop::{
     Icon,
@@ -17,7 +17,6 @@ use tokio::{
 use zbus::{
     Connection,
     fdo::{DBusProxy, NameOwnerChangedArgs},
-    zvariant::{self},
 };
 
 use crate::{
@@ -25,8 +24,10 @@ use crate::{
     jni_callback::JniCallback,
     media_events::{IncomingEvent, MetadataInfo, PlaybackInfo, PlaybackState, SessionInfo},
     media_listener::linux_mpris::{
-        autostart, media_player2::MediaPlayer2Proxy, notifications::NotificationsProxy,
-        player::PlayerProxy,
+        autostart,
+        media_player2::MediaPlayer2Proxy,
+        notifications::NotificationsProxy,
+        player::{PlaybackStatus, PlayerProxy},
     },
     myutils,
 };
@@ -51,7 +52,11 @@ struct PlayerListenerHandle {
 }
 
 async fn get_identity(connection: &Connection, dbus_name: &str) -> String {
-    let media_player2_proxy = match MediaPlayer2Proxy::new(connection, dbus_name).await {
+    let media_player2_proxy = match MediaPlayer2Proxy::builder(connection)
+        .destination(dbus_name)
+        .build()
+        .await
+    {
         Ok(proxy) => proxy,
         Err(_) => return String::new(),
     };
@@ -392,7 +397,7 @@ async fn player_listeners(
 ) -> zbus::Result<()> {
     let player_proxy = PlayerProxy::builder(&connection)
         .uncached_properties(&["Position"])
-        .destination(app_id.clone())?
+        .destination(app_id.clone())
         .build()
         .await?;
 
@@ -408,7 +413,7 @@ async fn player_listeners(
         .unwrap()
         .try_send(JniCallback::MetadataChanged(app_id.clone(), metadata_event));
 
-    let playback_status = player_proxy.playback_status().await.unwrap_or_default();
+    let playback_status = player_proxy.playback_status().await.ok();
     let can_go_next = player_proxy.can_go_next().await.unwrap_or_default();
     let position = player_proxy
         .position()
@@ -456,7 +461,7 @@ async fn player_listeners(
             }
 
             let playback_event =
-                parse_playback_state(playback_status.unwrap(), can_go_next.unwrap(), position);
+                parse_playback_state(playback_status, can_go_next.unwrap(), position);
 
             let _ = OUTGOING_PLAYER_EVENT_TX.get().unwrap().try_send(
                 JniCallback::PlaybackStateChanged(app_id.clone(), playback_event),
@@ -468,7 +473,7 @@ async fn player_listeners(
 
     let position_listener = async {
         while let Some(playback_status_changed) = playback_status_changed.next().await {
-            let playback_status = playback_status_changed.get().await.unwrap_or_default();
+            let playback_status = playback_status_changed.get().await.ok();
             let position = player_proxy
                 .position()
                 .await
@@ -498,10 +503,7 @@ async fn player_listeners(
                 .map(|x| x / 1000)
                 .unwrap_or(-1);
             let playback_event = parse_playback_state(
-                player_proxy
-                    .cached_playback_status()
-                    .unwrap_or_default()
-                    .unwrap_or_default(),
+                player_proxy.cached_playback_status().unwrap_or_default(),
                 can_go_next,
                 position,
             );
@@ -517,10 +519,7 @@ async fn player_listeners(
 
             let emit_position = |position: i64| {
                 let playback_event = parse_playback_state(
-                    player_proxy
-                        .cached_playback_status()
-                        .unwrap_or_default()
-                        .unwrap_or_default(),
+                    player_proxy.cached_playback_status().unwrap_or_default(),
                     player_proxy
                         .cached_can_go_next()
                         .unwrap_or_default()
@@ -537,13 +536,13 @@ async fn player_listeners(
                     continue;
                 };
 
-                let mut latest_position = *seek_args.Position() / 1000;
+                let mut latest_position = *seek_args.position() / 1000;
 
                 loop {
                     match timeout(debounce_duration, seek_changed.next()).await {
                         Ok(Some(next_signal)) => {
                             if let Ok(next_args) = next_signal.args() {
-                                latest_position = *next_args.Position() / 1000;
+                                latest_position = *next_args.position() / 1000;
                             }
                             continue;
                         }
@@ -620,7 +619,7 @@ fn stop_tracking_player(handle: Option<PlayerListenerHandle>) {
     }
 }
 
-fn parse_metadata(metadata: HashMap<String, zvariant::OwnedValue>) -> MetadataInfo {
+fn parse_metadata(metadata: HashMap<String, zbus::OwnedVariant>) -> MetadataInfo {
     let metadata = Metadata::from(metadata);
 
     let first_artist = metadata.artists().unwrap_or_default().first().cloned();
@@ -642,13 +641,23 @@ fn parse_metadata(metadata: HashMap<String, zvariant::OwnedValue>) -> MetadataIn
             .length()
             .map(|x| x.as_millis().try_into().unwrap_or(-1))
             .unwrap_or(-1),
+        user_rating: metadata.user_rating().unwrap_or(-1.0) as f32,
         art_url: art_url.unwrap_or_default().to_string(),
         track_url: metadata.url().unwrap_or_default().to_string(),
     }
 }
 
-fn parse_playback_state(playback_status: String, can_go_next: bool, position: i64) -> PlaybackInfo {
-    let playback_status = PlaybackState::from_str(&playback_status).unwrap_or(PlaybackState::Other);
+fn parse_playback_state(
+    playback_status: Option<PlaybackStatus>,
+    can_go_next: bool,
+    position: i64,
+) -> PlaybackInfo {
+    let playback_status = match playback_status {
+        Some(PlaybackStatus::Playing) => PlaybackState::Playing,
+        Some(PlaybackStatus::Paused) => PlaybackState::Paused,
+        Some(PlaybackStatus::Stopped) => PlaybackState::Stopped,
+        _ => PlaybackState::Other,
+    };
 
     PlaybackInfo {
         state: playback_status,

@@ -8,6 +8,7 @@ pub struct MetadataInfo {
     pub album_artist: String,
     pub track_number: i32,
     pub duration: i64,
+    pub user_rating: f32,
     pub art_url: String,
     pub track_url: String,
 }
