@@ -198,7 +198,7 @@ pub extern "system" fn Java_com_arn_scrobble_PanoNativeComponents_setTray(
             });
             Ok(())
         })
-        .resolve::<jni::errors::ThrowRuntimeExAndDefault>();
+        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
 #[unsafe(no_mangle)]
@@ -482,9 +482,16 @@ pub extern "system" fn Java_com_arn_scrobble_PanoNativeComponents_startEventLoop
                     Ok(call_java_fn(env, &event))
                 })
                 .unwrap_or(None)
-            }) {
-                log::error!("Error listening for media: {e}");
+            }) && e
+                .downcast_ref::<media_listener::ShutdownListenerError>()
+                .is_none()
+            {
+                log::error!("Event loop error: {e}");
             }
+
+            #[cfg(target_os = "windows")]
+            tray::drop_tray();
+
             Ok(())
         })
         .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
@@ -586,7 +593,7 @@ pub extern "system" fn Java_com_arn_scrobble_PanoNativeComponents_fileChooser(
             send_incoming_event(event);
             Ok(())
         })
-        .resolve::<jni::errors::ThrowRuntimeExAndDefault>();
+        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
 #[unsafe(no_mangle)]
@@ -618,6 +625,6 @@ pub extern "system" fn Java_com_arn_scrobble_PanoNativeComponents_openUrlLinux(
 
                 Ok(())
             })
-            .resolve::<jni::errors::ThrowRuntimeExAndDefault>();
+            .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
     }
 }

@@ -113,7 +113,10 @@ pub async fn listener(
                     app_names_cache.clear();
                     session_trackers.clear();
 
-                    break;
+                    // produce some error to stop the tasks
+                    return Err(
+                        Box::new(super::ShutdownListenerError {}) as Box<dyn std::error::Error>
+                    );
                 }
 
                 IncomingEvent::Notification(title, body) => {
@@ -189,7 +192,7 @@ fn update_sessions(
             .SourceAppUserModelId()
             .expect("Failed to get app ID");
 
-        let app_id = app_id_hstring.to_string();
+        let app_id = app_id_hstring.to_string_lossy();
 
         if !app_names_cache.contains_key(&app_id) {
             let app_info = AppInfo::GetFromAppUserModelId(&app_id_hstring);
@@ -197,7 +200,7 @@ fn update_sessions(
                 && let Ok(display_info) = app_info.DisplayInfo()
                 && let Ok(display_name) = display_info.DisplayName()
             {
-                let app_name = display_name.to_string();
+                let app_name = display_name.try_into().unwrap_or_default();
                 app_names_cache.insert(app_id.clone(), app_name);
             }
         };
@@ -257,7 +260,7 @@ fn session_id(session: &GlobalSystemMediaTransportControlsSession) -> String {
     session
         .SourceAppUserModelId()
         .expect("Failed to get AUMID")
-        .to_string()
+        .to_string_lossy()
     // let ptr = session.as_raw() as *const () as usize;
     // format!("{:X}", ptr)
 }
@@ -559,16 +562,26 @@ impl SessionTracker {
         if let Ok(media_properties_async) = session.TryGetMediaPropertiesAsync()
             && let Ok(media_properties) = media_properties_async.join()
         {
-            let title = media_properties.Title().unwrap_or_default().to_string();
-            let artist = media_properties.Artist().unwrap_or_default().to_string();
+            let title = media_properties
+                .Title()
+                .unwrap_or_default()
+                .try_into()
+                .unwrap_or_default();
+            let artist = media_properties
+                .Artist()
+                .unwrap_or_default()
+                .try_into()
+                .unwrap_or_default();
             let album = media_properties
                 .AlbumTitle()
                 .unwrap_or_default()
-                .to_string();
+                .try_into()
+                .unwrap_or_default();
             let album_artist = media_properties
                 .AlbumArtist()
                 .unwrap_or_default()
-                .to_string();
+                .try_into()
+                .unwrap_or_default();
             let track_number = media_properties.TrackNumber().unwrap_or_default();
 
             // get the existing duration if available
@@ -601,18 +614,18 @@ impl SessionTracker {
             && timeline_properties
                 .LastUpdatedTime()
                 .unwrap_or_default()
-                .UniversalTime
+                .universal_time
                 != 0
         {
             // Duration is in ns, convert to ms
             // some players dont report timeline properties, handle that with -1
             let end_time = timeline_properties
                 .EndTime()
-                .map(|x| x.Duration / 10000)
+                .map(|x| x.duration / 10000)
                 .unwrap_or(-1);
             let start_time = timeline_properties
                 .StartTime()
-                .map(|x| x.Duration / 10000)
+                .map(|x| x.duration / 10000)
                 .unwrap_or(-1);
 
             let duration = if end_time == -1 || start_time == -1 {
@@ -623,7 +636,7 @@ impl SessionTracker {
 
             let position = timeline_properties
                 .Position()
-                .map(|x| x.Duration / 10000)
+                .map(|x| x.duration / 10000)
                 .unwrap_or(-1);
 
             Some((duration, position))

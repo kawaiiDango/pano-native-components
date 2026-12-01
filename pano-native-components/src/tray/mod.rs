@@ -18,6 +18,10 @@ pub fn update_tray(pano_tray_data: PanoTrayData) {
     TRAY_DATA_TX.send_replace(Some(pano_tray_data));
 }
 
+pub fn drop_tray() {
+    TRAY_DATA_TX.send_replace(None);
+}
+
 pub fn send_tray_click(id: impl Into<String>) {
     if let Some(tx) = OUTGOING_TRAY_EVENT_TX.get() {
         let _ = tx.try_send(JniCallback::TrayItemClicked(id.into()));

@@ -1,5 +1,19 @@
 use std::{collections::HashMap, sync::OnceLock, time::Duration};
 
+use crate::media_listener::ShutdownListenerError;
+use crate::{
+    INCOMING_PLAYER_EVENT_TX, file_picker, ipc,
+    jni_callback::JniCallback,
+    media_events::{IncomingEvent, MetadataInfo, PlaybackInfo, PlaybackState, SessionInfo},
+    media_listener::linux_mpris::{
+        autostart,
+        media_player2::MediaPlayer2Proxy,
+        notifications::NotificationsProxy,
+        player::{PlaybackStatus, PlayerProxy},
+    },
+    myutils,
+};
+use crate::{media_listener::linux_mpris::metadata::Metadata, tray};
 use ashpd::desktop::{
     Icon,
     notification::{DisplayHint, Notification, NotificationProxy, Priority},
@@ -19,32 +33,7 @@ use zbus::{
     fdo::{DBusProxy, NameOwnerChangedArgs},
 };
 
-use crate::{
-    INCOMING_PLAYER_EVENT_TX, file_picker, ipc,
-    jni_callback::JniCallback,
-    media_events::{IncomingEvent, MetadataInfo, PlaybackInfo, PlaybackState, SessionInfo},
-    media_listener::linux_mpris::{
-        autostart,
-        media_player2::MediaPlayer2Proxy,
-        notifications::NotificationsProxy,
-        player::{PlaybackStatus, PlayerProxy},
-    },
-    myutils,
-};
-use crate::{media_listener::linux_mpris::metadata::Metadata, tray};
-
 const MPRIS2_PREFIX: &str = "org.mpris.MediaPlayer2.";
-
-#[derive(Debug)]
-pub struct ShutdownListenerError {}
-
-impl std::error::Error for ShutdownListenerError {}
-
-impl std::fmt::Display for ShutdownListenerError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "MPRIS listener is shutting down")
-    }
-}
 
 struct PlayerListenerHandle {
     join_handle: JoinHandle<zbus::Result<()>>,
@@ -202,7 +191,7 @@ pub async fn listener(
                     dbus_names_to_identities.write().await.clear();
 
                     // produce some error to stop the tasks
-                    return Result::Err(ShutdownListenerError {});
+                    return Err(Box::new(ShutdownListenerError {}) as Box<dyn std::error::Error>);
                 }
 
                 IncomingEvent::LaunchFilePicker(
@@ -369,25 +358,16 @@ pub async fn listener(
 
     let theme_observer = myutils::observe_theme_changes(outgoing_tx);
 
-    let exit_res = tokio::try_join!(
+    tokio::try_join!(
         incoming_events.map_err(Into::into),
         mpris_events.map_err(Into::into),
         ipc_commands,
         tray,
         outgoing_events,
         theme_observer,
-    );
+    )?;
 
-    match exit_res {
-        Ok(_) => Ok(()),
-        Err(e) => {
-            if e.downcast_ref::<ShutdownListenerError>().is_some() {
-                Ok(())
-            } else {
-                Err(e)
-            }
-        }
-    }
+    Ok(())
 }
 
 async fn player_listeners(

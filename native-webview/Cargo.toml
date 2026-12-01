@@ -16,8 +16,9 @@ cargo_metadata = "0.23"
 build-support = { path = "../build-support" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-webview = "0.100"
-windows-window = "0.100"
+windows-core = "0.101"
+windows-webview = "0.101"
+windows-window = "0.101"
 
 [target.'cfg(target_os = "windows")'.build-dependencies]
 webview2-com-sys = "0.39" # just to get the WebView2Loader.dll

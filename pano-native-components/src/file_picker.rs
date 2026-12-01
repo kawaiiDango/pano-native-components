@@ -8,6 +8,8 @@ use windows::{
     Storage::Pickers::{FileOpenPicker, FileSavePicker},
     Win32::{Foundation::HWND, UI::Shell::IInitializeWithWindow},
 };
+#[cfg(target_os = "windows")]
+use windows_collections::IVector;
 
 #[cfg(target_os = "linux")]
 pub async fn launch_file_picker(
@@ -80,9 +82,6 @@ pub async fn launch_file_picker(
     let identifier = extensions_sorted.join(",");
 
     let file = if save {
-        let dummy_picker = FileOpenPicker::new()?;
-        let filter_vec = dummy_picker.FileTypeFilter()?;
-
         let picker = FileSavePicker::new()?;
         unsafe {
             picker
@@ -91,10 +90,9 @@ pub async fn launch_file_picker(
         }
 
         for extension in extensions {
-            let filter_vec = filter_vec.clone();
-            let ext = &HSTRING::from(extension);
-            filter_vec.Append(ext)?;
-            picker.FileTypeChoices()?.Insert(ext, &filter_vec)?;
+            let ext = HSTRING::from(extension);
+            let filter_vec = IVector::<HSTRING>::from(vec![ext.clone()]);
+            picker.FileTypeChoices()?.Insert(&ext, &filter_vec)?;
         }
         picker.SetSettingsIdentifier(&HSTRING::from(identifier))?;
         picker.SetSuggestedFileName(&HSTRING::from(file_name))?;

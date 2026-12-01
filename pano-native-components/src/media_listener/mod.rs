@@ -9,3 +9,14 @@ pub use linux_mpris::listener;
 
 #[cfg(target_os = "windows")]
 pub use windows_smtc::listener;
+
+#[derive(Debug)]
+pub struct ShutdownListenerError {}
+
+impl std::error::Error for ShutdownListenerError {}
+
+impl std::fmt::Display for ShutdownListenerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "event loop is shutting down")
+    }
+}

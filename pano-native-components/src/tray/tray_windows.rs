@@ -8,13 +8,13 @@ use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::LoadIconWithScaleDown;
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_MODIFY, NIM_SETVERSION, NIN_SELECT,
-    NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION,
+    NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu,
-    DispatchMessageW, GetCursorPos, GetSystemMetrics, HICON, HMENU, KillTimer, MF_GRAYED,
-    MF_SEPARATOR, MF_STRING, MSG, PM_REMOVE, PeekMessageW, PostMessageW, RegisterClassW,
+    DestroyWindow, DispatchMessageW, GetCursorPos, GetSystemMetrics, HICON, HMENU, KillTimer,
+    MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, PM_REMOVE, PeekMessageW, PostMessageW, RegisterClassW,
     RegisterWindowMessageW, SM_CXSMICON, SetForegroundWindow, SetTimer, TPM_RIGHTBUTTON,
     TrackPopupMenu, TranslateMessage, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_COMMAND, WM_DPICHANGED,
     WM_LBUTTONDBLCLK, WM_NULL, WM_QUERYENDSESSION, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMER,
@@ -44,10 +44,6 @@ fn send_recompute_readd_event(event: bool) {
             let _ = sender.try_send(event);
         }
     });
-}
-
-fn to_wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -158,15 +154,8 @@ fn build_menu() -> windows::core::Result<HMENU> {
                 if id.ends_with("Disabled") {
                     flags |= MF_GRAYED;
                 }
-                let wide = to_wide(&text.replace('&', "&&"));
-                unsafe {
-                    AppendMenuW(
-                        hmenu,
-                        flags,
-                        CMD_ID_BASE as usize + idx,
-                        PCWSTR(wide.as_ptr()),
-                    )?
-                };
+                let label = HSTRING::from(text.replace('&', "&&"));
+                unsafe { AppendMenuW(hmenu, flags, CMD_ID_BASE as usize + idx, &label)? };
             }
         }
         Ok::<(), windows::core::Error>(())
@@ -189,13 +178,19 @@ fn show_menu(hwnd: HWND) {
     }
 }
 
-fn update_taskbar_theme_cache() -> bool {
-    let new_value =     // Taskbar follows "SystemUsesLightTheme", not "AppsUseLightTheme"
+const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+/// Reads a light-theme flag from the Personalize key; missing value means dark.
+fn uses_light_theme(value_name: &str) -> bool {
     CURRENT_USER
-        .open(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
-        .and_then(|k| k.get_u32("SystemUsesLightTheme"))
-        .map(|v| v != 0)
-        .unwrap_or(false);
+        .open(PERSONALIZE_KEY)
+        .and_then(|k| k.get_u32(value_name))
+        .is_ok_and(|v| v != 0)
+}
+
+fn update_taskbar_theme_cache() -> bool {
+    // Taskbar follows "SystemUsesLightTheme", not "AppsUseLightTheme"
+    let new_value = uses_light_theme("SystemUsesLightTheme");
 
     TASKBAR_LIGHT_CACHE.with(|c| {
         let changed = c.get() != new_value;
@@ -205,11 +200,7 @@ fn update_taskbar_theme_cache() -> bool {
 }
 
 fn update_app_theme() {
-    let is_light = CURRENT_USER
-        .open(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
-        .and_then(|k| k.get_u32("AppsUseLightTheme"))
-        .map(|v| v != 0)
-        .unwrap_or(false);
+    let is_light = uses_light_theme("AppsUseLightTheme");
 
     if let Some(tx) = OUTGOING_TRAY_EVENT_TX.get() {
         let _ = tx.try_send(JniCallback::DarkModeChanged(!is_light));
@@ -326,17 +317,15 @@ impl WindowsTray {
 
             let new_icon = compute_hicon(&data.icons_dir, &data.icon_name)?;
             self.set_icon(new_icon, &data.tooltip, re_add)?;
-            self.swap_icon(new_icon, data.icons_dir.is_empty());
+            self.swap_icon(new_icon);
 
             Ok(())
         })
     }
 
     // Stores new_icon, destroying the previous one if not managed by Windows.
-    fn swap_icon(&mut self, new_icon: HICON, owned: bool) {
-        if let Some(old_icon) = self.hicon.replace(new_icon)
-            && owned
-        {
+    fn swap_icon(&mut self, new_icon: HICON) {
+        if let Some(old_icon) = self.hicon.replace(new_icon) {
             unsafe {
                 let _ = DestroyIcon(old_icon);
             }
@@ -355,9 +344,10 @@ impl WindowsTray {
                 ..Default::default()
             };
 
-            let wide_tooltip = to_wide(tooltip);
-            let wide_tooltip_len = wide_tooltip.len().min(127);
-            nid.szTip[..wide_tooltip_len].copy_from_slice(&wide_tooltip[..wide_tooltip_len]);
+            // szTip is zero-initialised and we copy at most 127 units, so it stays NUL-terminated.
+            let tooltip = HSTRING::from(tooltip);
+            let len = tooltip.len().min(127);
+            nid.szTip[..len].copy_from_slice(&tooltip[..len]);
 
             if add {
                 let _ = Shell_NotifyIconW(NIM_ADD, &nid);
@@ -378,7 +368,7 @@ impl WindowsTray {
         if icon_changed {
             let new_icon = compute_hicon(&data.icons_dir, &data.icon_name).unwrap_or_default();
             self.set_icon(new_icon, &data.tooltip, add)?;
-            self.swap_icon(new_icon, data.icons_dir.is_empty());
+            self.swap_icon(new_icon);
         } else {
             self.set_icon(self.hicon.unwrap_or_default(), &data.tooltip, add)?;
         }
@@ -387,6 +377,30 @@ impl WindowsTray {
         TRAY_DATA.replace(Some(data));
 
         Ok(())
+    }
+}
+
+impl Drop for WindowsTray {
+    fn drop(&mut self) {
+        unsafe {
+            // Without NIM_DELETE the icon lingers in the notification area as a
+            // "ghost" until the mouse is moved over it.
+            let nid = NOTIFYICONDATAW {
+                cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+                hWnd: self.hwnd,
+                uID: TRAY_UID,
+                ..Default::default()
+            };
+            let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
+
+            if let Some(icon) = self.hicon.take() {
+                let _ = DestroyIcon(icon);
+            }
+
+            // Only succeeds on the thread that created the window; otherwise the
+            // window is destroyed with that thread.
+            let _ = DestroyWindow(self.hwnd);
+        }
     }
 }
 
