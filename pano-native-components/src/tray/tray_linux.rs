@@ -57,7 +57,7 @@ impl ksni::Tray for PanoTray {
                     "Separator" => MenuItem::Separator,
                     _ => MenuItem::Standard(StandardItem {
                         label: text_owned,
-                        activate: Box::new(move |_tray| {
+                        activate: Box::new(move |_tray, _token| {
                             send_tray_click(id_owned.clone());
                         }),
                         enabled: !id.ends_with("Disabled"),

@@ -16,7 +16,7 @@ use jni::sys::{jboolean, jint, jlong};
 use jni::EnvUnowned;
 use jni::jni_sig;
 use jni::jni_str;
-use jni::objects::{JClass, JObjectArray, JString};
+use jni::objects::{JByteArray, JClass, JObjectArray, JString};
 
 use jni_callback::JniCallback;
 use log::LevelFilter;
@@ -304,6 +304,75 @@ pub extern "system" fn Java_com_arn_scrobble_PanoNativeComponents_isFileLockedWi
     #[cfg(not(target_os = "windows"))]
     {
         false
+    }
+}
+
+/// Encrypts with the current user's DPAPI key, no UI. Throws a RuntimeException if DPAPI fails.
+#[unsafe(no_mangle)]
+#[allow(unused_variables, unused_mut)]
+pub extern "system" fn Java_com_arn_scrobble_PanoNativeComponents_protectDataWindows<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    data: JByteArray<'local>,
+    entropy: JByteArray<'local>,
+) -> JByteArray<'local> {
+    #[cfg(target_os = "windows")]
+    {
+        unowned_env
+            .with_env(|env| -> jni::errors::Result<JByteArray<'_>> {
+                let data = env.convert_byte_array(&data)?;
+                let entropy = env.convert_byte_array(&entropy)?;
+
+                match myutils::protect_data(&data, &entropy) {
+                    Ok(bytes) => env.byte_array_from_slice(&bytes),
+                    Err(e) => env
+                        .throw(format!("CryptProtectData failed: {e}"))
+                        .map(|()| JByteArray::default()),
+                }
+            })
+            .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        JByteArray::default()
+    }
+}
+
+/// Reverses protectDataWindows.
+///
+/// Returns null only if the blob can never be opened by this user with this entropy: it came from
+/// another user or machine, or is corrupt. Throws a RuntimeException on any other failure, which
+/// says nothing about the blob.
+#[unsafe(no_mangle)]
+#[allow(unused_variables, unused_mut)]
+pub extern "system" fn Java_com_arn_scrobble_PanoNativeComponents_unprotectDataWindows<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    blob: JByteArray<'local>,
+    entropy: JByteArray<'local>,
+) -> JByteArray<'local> {
+    #[cfg(target_os = "windows")]
+    {
+        unowned_env
+            .with_env(|env| -> jni::errors::Result<JByteArray<'_>> {
+                let blob = env.convert_byte_array(&blob)?;
+                let entropy = env.convert_byte_array(&entropy)?;
+
+                match myutils::unprotect_data(&blob, &entropy) {
+                    Ok(Some(plain)) => env.byte_array_from_slice(&plain),
+                    Ok(None) => Ok(JByteArray::default()),
+                    Err(e) => env
+                        .throw(format!("CryptUnprotectData failed: {e}"))
+                        .map(|()| JByteArray::default()),
+                }
+            })
+            .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        JByteArray::default()
     }
 }
 

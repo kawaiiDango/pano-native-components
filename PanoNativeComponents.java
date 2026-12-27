@@ -37,6 +37,10 @@ public class PanoNativeComponents {
 
     static native boolean isFileLockedWindows(String path);
 
+    static native byte[] protectDataWindows(byte[] data, byte[] entropy);
+
+    static native byte[] unprotectDataWindows(byte[] blob, byte[] entropy);
+
     static native void fileChooser(int requestId, boolean save, String title, String fileName, String[] filters);
 
     static native void onFilePicked(int requestId, String uri);
